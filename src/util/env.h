@@ -44,6 +44,5 @@ void env_map_init(env_map_t * m);
 char **env_map_build(const env_map_t * m, size_t *out_len);
 void env_map_put(env_map_t * m, const char *key, const char *val);
 const char *env_map_get(const env_map_t * m, const char *key);
-void env_map_ensure(env_map_t * m, const char *key, const char *val);
 
 #endif

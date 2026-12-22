@@ -40,8 +40,15 @@ static char **build_login_argv(const char *shell, char **out_argv0)
 
 static void fill_home_user(env_t *e, const user_t *u)
 {
-  env_map_ensure(&e->map, "HOME", get_home(u));
-  env_map_ensure(&e->map, "USER", get_name(u));
+  /* -e HOME/USER are stored in e->home/e->user; anything else in the map is a
+   * pre-initscript fallback that must be refreshed from the post-init user. */
+  if (!e->home)
+    env_map_put(&e->map, "HOME", get_home(u));
+  if (!e->user) {
+    const char *name = get_name(u);
+    if (name)
+      env_map_put(&e->map, "USER", name);
+  }
 }
 
 static void fill_shell(env_t *e, const user_t *u)

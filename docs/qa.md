@@ -954,6 +954,39 @@ if (!gh) gh = user->home ? user->home : "/home/.user";
 setup_gui_mounts(&gc, gh);
 ```
 
+### Refresh passwd-derived HOME/USER after --initscript
+
+The GUI path (`fixup_home()`) resolves and caches `HOME` in `env->map` before
+`--initscript` runs. If `-u <uid>` has no passwd entry yet and the init script
+creates it, that cached value remains `/home/.user` unless `fill_home_user()`
+overwrites it from the post-init `user_t`. `env_map_ensure()` is the wrong tool
+here: it cannot distinguish the synthesized fallback from an explicit
+`-e HOME` override.
+
+Common mistakes:
+- Using `env_map_ensure()` for passwd-derived `HOME`/`USER` in `fill_home_user()`
+- Treating `env_map_get(&env->map, "HOME")` after GUI setup as proof of a
+  `-e HOME` override — `parse_envs()` records real overrides in `env->home` and
+  `env->user`, which are NULL otherwise
+- Assuming `USER` is correct after re-read means `HOME` is too (the early
+  `fixup_home()` caches only `HOME`)
+
+When modifying env filling or initscript re-read, check:
+- Are explicit `-e HOME`/`-e USER` preserved (including empty values)?
+- Are synthesized `HOME`/`USER` refreshed from the post-init `user_t`?
+- Does `e2e/identity.sh` cover a numeric uid created by `--initscript` with `-G`?
+
+Correct pattern:
+```c
+if (!e->home)
+  env_map_put(&e->map, "HOME", get_home(u));
+if (!e->user) {
+  const char *name = get_name(u);
+  if (name)
+    env_map_put(&e->map, "USER", name);
+}
+```
+
 ### Host XDG_RUNTIME_DIR resolution: fallback must be shared
 
 When running as root via setuid or sudo, `$XDG_RUNTIME_DIR` may be absent from

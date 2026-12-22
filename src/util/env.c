@@ -15,6 +15,8 @@
 #define DEF_TERM "TERM=linux"
 #define DEF_LANG "LANG=C"
 
+static void env_map_ensure(env_map_t * m, const char *k, const char *v);
+
 static void sync_field(env_map_t *m, const char *kv)
 {
   if (!kv)
@@ -218,7 +220,7 @@ int parse_envs(env_t *env, char **envs, size_t cnt)
   return 0;
 }
 
-void env_map_ensure(env_map_t *m, const char *k, const char *v)
+static void env_map_ensure(env_map_t *m, const char *k, const char *v)
 {
   if (!v || !v[0] || env_map_get(m, k))
     return;

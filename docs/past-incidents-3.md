@@ -869,3 +869,25 @@
 - **Recurrence likelihood**: High — the private mount unshare is easy to move
   before appdir preparation, and a pre-mounted cgroup2 hides the regression on
   the usual Docker test host.
+
+### GUI HOME stayed `/home/.user` when --initscript created the user record
+
+- **Bug**: with `-G -u 4310 -g 4310 -i /identity-init-home.sh` (script creating
+  uid 4310 with home `/home/dave`) and no `-e HOME`/`-e USER`, the command saw
+  `HOME=/home/.user` while `USER=dave` was correct. Without `-G`, both were
+  correct.
+- **Root cause**: `fixup_home()` in `child_setup_gui()` cached the pre-init
+  `/home/.user` fallback into `env->map`. After `--initscript`, `reread_guest_user()`
+  produced a correct `user_t`, but `fill_home_user()` used `env_map_ensure()`,
+  which kept the cached fallback. `USER` had never been cached before launch,
+  so `env_map_ensure()` set it from the post-init user.
+- **Prevention**: `fill_home_user()` now uses `env->home`/`env->user` (set by
+  `parse_envs()` only for real `-e` overrides) to decide whether to
+  `env_map_put()` the passwd-derived `HOME`/`USER`, refreshing synthesized
+  values from the post-init `user_t` while preserving explicit `-e` overrides.
+  `e2e/identity.sh` covers the numeric-uid-created-by-initscript case with `-G`
+  plus the `-e` override case. Pitfall recorded in docs/qa.md §Domain-Specific
+  Pitfalls.
+- **Recurrence likelihood**: High — the pre-init fallback looks indistinguishable
+  from a `-e HOME` override once it is in the env map, and `USER` behaving
+  correctly can mask the stale `HOME`.

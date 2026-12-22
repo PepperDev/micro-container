@@ -108,4 +108,28 @@ e2e_check_rc "n6 -g gid:name rc" 0 "$E2E_RC"
 e2e_check_contains "n6 numeric primary gid" "$E2E_OUT" "gid=4500"
 e2e_check_contains "n6 named complementary group resolved" "$E2E_OUT" "4401(gcomp)"
 
+# A numeric uid with no passwd entry before --initscript must get HOME and USER
+# from the entry created by the init script (not the pre-init /home/.user
+# fallback) when no -e HOME/USER is given, including on the GUI path where HOME
+# is resolved before the init script runs.
+docker exec -i "$CAGE_CTR" sh -c 'cat > /altroot/identity-init-home.sh' <<'EOF'
+addgroup -g 4310 dave
+adduser -D -u 4310 -G dave -h /home/dave dave
+EOF
+# shellcheck disable=SC2016 # $HOME and $USER expand in the guest, not the host
+e2e_run e2e_exec sh -c 'DISPLAY=:0 cage -G -l /altroot -n h1 -i /identity-init-home.sh \
+  -u 4310 -g 4310 -- sh -c "printf \"HOME=%s\nUSER=%s\n\" \"\$HOME\" \"\$USER\""'
+e2e_check_rc "h1 init-created home rc" 0 "$E2E_RC"
+e2e_check_contains "h1 HOME from post-init passwd" "$E2E_OUT" "HOME=/home/dave"
+e2e_check_contains "h1 USER from post-init passwd" "$E2E_OUT" "USER=dave"
+
+# Explicit -e HOME/USER still wins over the post-init passwd entry.
+# shellcheck disable=SC2016 # $HOME and $USER expand in the guest, not the host
+e2e_run e2e_exec sh -c 'DISPLAY=:0 cage -G -l /altroot -n h2 -i /identity-init-home.sh \
+  -u 4310 -g 4310 -e HOME=/custom-home -e USER=customuser \
+  -- sh -c "printf \"HOME=%s\nUSER=%s\n\" \"\$HOME\" \"\$USER\""'
+e2e_check_rc "h2 -e override rc" 0 "$E2E_RC"
+e2e_check_contains "h2 -e HOME wins" "$E2E_OUT" "HOME=/custom-home"
+e2e_check_contains "h2 -e USER wins" "$E2E_OUT" "USER=customuser"
+
 e2e_end
